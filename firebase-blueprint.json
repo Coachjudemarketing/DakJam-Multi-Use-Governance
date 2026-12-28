@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Isolated enterprise tenant workspace for YouTube Content ID and quota governance.",
+      "type": "object",
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "description": "Unique tenant identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyName": {
+          "type": "string",
+          "description": "Organization display name (must contain non-whitespace characters).",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": ".*\\S.*"
+        },
+        "auditApproved": {
+          "type": "boolean",
+          "description": "Whether the tenant has passed compliance audit approval."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the tenant owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["tenantId", "companyName", "auditApproved", "ownerUid", "createdAt"]
+    },
+    "OAuthVaultEntry": {
+      "title": "OAuthVaultEntry",
+      "description": "Encrypted OAuth refresh token vault entry scoped to a tenant and YouTube channel.",
+      "type": "object",
+      "properties": {
+        "vaultId": {
+          "type": "string",
+          "description": "Vault identifier (matches channelId to enforce uniqueness per tenant).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "Owning tenant ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID for list query isolation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "description": "YouTube channel ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "encryptedRefreshToken": {
+          "type": "string",
+          "description": "Client-sealed refresh token payload (sealed_v1_ format required).",
+          "minLength": 18,
+          "maxLength": 1024,
+          "pattern": "^sealed_v1_[a-zA-Z0-9_\\-]+$"
+        },
+        "scopes": {
+          "type": "array",
+          "description": "Authorized YouTube OAuth scopes (allowlisted).",
+          "minLength": 1,
+          "maxLength": 5
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last credential update timestamp."
+        }
+      },
+      "required": ["vaultId", "tenantId", "ownerUid", "channelId", "encryptedRefreshToken", "scopes", "updatedAt"]
+    },
+    "ContentAsset": {
+      "title": "ContentAsset",
+      "description": "Registered Content ID asset with asset classification and match policy.",
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "Content ID asset identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "Owning tenant ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID for list query isolation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "description": "Linked YouTube channel ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetType": {
+          "type": "string",
+          "enum": ["SoundRecording", "MusicVideo", "Composition", "WebFilm"],
+          "description": "Content ID asset type."
+        },
+        "matchPolicy": {
+          "type": "string",
+          "enum": ["Monetize", "Track", "Block"],
+          "description": "Automated match policy applied to claims."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Asset registration timestamp."
+        }
+      },
+      "required": ["assetId", "tenantId", "ownerUid", "channelId", "assetType", "matchPolicy", "createdAt"]
+    },
+    "QuotaAuditLedgerEntry": {
+      "title": "QuotaAuditLedgerEntry",
+      "description": "Immutable quota consumption audit record separating upload bucket units and general pool units.",
+      "type": "object",
+      "properties": {
+        "ledgerId": {
+          "type": "string",
+          "description": "Audit ledger entry identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "Owning tenant ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID for list query isolation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channelId": {
+          "type": "string",
+          "description": "Channel ID executing the API operation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "videoId": {
+          "type": "string",
+          "description": "Optional YouTube video ID associated with the operation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "videos.insert",
+            "assets.insert",
+            "claims.insert",
+            "ownership.update",
+            "policies.update",
+            "channels.list",
+            "search.list"
+          ],
+          "description": "Allowlisted YouTube API operation name.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "uploadBucketUnits": {
+          "type": "integer",
+          "description": "Units deducted from the upload quota bucket."
+        },
+        "generalPoolUnits": {
+          "type": "integer",
+          "description": "Units deducted from the general API quota pool."
+        },
+        "executedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Execution timestamp."
+        }
+      },
+      "required": ["ledgerId", "tenantId", "ownerUid", "channelId", "operation", "uploadBucketUnits", "generalPoolUnits", "executedAt"]
+    }
+  },
+  "firestore": {
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Tenant organization root documents."
+    },
+    "/tenants/{tenantId}/oauthVault/{vaultId}": {
+      "schema": { "$ref": "#/entities/OAuthVaultEntry" },
+      "description": "Per-tenant encrypted OAuth refresh token records."
+    },
+    "/tenants/{tenantId}/contentAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/ContentAsset" },
+      "description": "Per-tenant Content ID assets and match policies."
+    },
+    "/tenants/{tenantId}/quotaAuditLedger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/QuotaAuditLedgerEntry" },
+      "description": "Append-only per-tenant YouTube API quota audit ledger."
+    }
+  }
+}

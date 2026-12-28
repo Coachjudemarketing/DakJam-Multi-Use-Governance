@@ -1,0 +1,239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'fernswamp3@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonBlankString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen && val.matches('(?s).*\\S.*');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function tenantDoc(tenantId) {
+      return get(/databases/$(database)/documents/tenants/$(tenantId));
+    }
+
+    function tenantExists(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId));
+    }
+
+    function isTenantOwner(tenantId) {
+      return isVerified() && tenantExists(tenantId) && tenantDoc(tenantId).data.ownerUid == request.auth.uid;
+    }
+
+    function isAllowedYouTubeScopes(scopes) {
+      return scopes is list &&
+        scopes.size() >= 1 &&
+        scopes.size() <= 5 &&
+        scopes[0] is string &&
+        scopes.hasOnly([
+          'https://www.googleapis.com/auth/youtube.readonly',
+          'https://www.googleapis.com/auth/youtube.upload',
+          'https://www.googleapis.com/auth/youtubepartner',
+          'https://www.googleapis.com/auth/youtubepartner-channel-audit',
+          'https://www.googleapis.com/auth/youtube.force-ssl'
+        ]);
+    }
+
+    function isValidSealedToken(token) {
+      return token is string &&
+        token.size() >= 18 &&
+        token.size() <= 1024 &&
+        token.matches('^sealed_v1_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOperation(op) {
+      return op is string && op in [
+        'videos.insert',
+        'assets.insert',
+        'claims.insert',
+        'ownership.update',
+        'policies.update',
+        'channels.list',
+        'search.list'
+      ];
+    }
+
+    function isValidTenant(data, tenantId) {
+      return data.keys().hasAll(['tenantId', 'companyName', 'auditApproved', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['tenantId', 'companyName', 'auditApproved', 'ownerUid', 'createdAt']) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantId) &&
+        isNonBlankString(data.companyName, 1, 255) &&
+        data.auditApproved is bool &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOAuthVaultEntry(data, tenantId, vaultId) {
+      return data.keys().hasAll(['vaultId', 'tenantId', 'ownerUid', 'channelId', 'encryptedRefreshToken', 'scopes', 'updatedAt']) &&
+        data.keys().hasOnly(['vaultId', 'tenantId', 'ownerUid', 'channelId', 'encryptedRefreshToken', 'scopes', 'updatedAt']) &&
+        data.vaultId == vaultId &&
+        data.vaultId == data.channelId &&
+        isValidId(data.vaultId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantId) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.channelId) &&
+        isValidSealedToken(data.encryptedRefreshToken) &&
+        isAllowedYouTubeScopes(data.scopes) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContentAsset(data, tenantId, assetId) {
+      return data.keys().hasAll(['assetId', 'tenantId', 'ownerUid', 'channelId', 'assetType', 'matchPolicy', 'createdAt']) &&
+        data.keys().hasOnly(['assetId', 'tenantId', 'ownerUid', 'channelId', 'assetType', 'matchPolicy', 'createdAt']) &&
+        data.assetId == assetId &&
+        isValidId(data.assetId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantId) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.channelId) &&
+        data.assetType in ['SoundRecording', 'MusicVideo', 'Composition', 'WebFilm'] &&
+        data.matchPolicy in ['Monetize', 'Track', 'Block'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidQuotaLedgerEntry(data, tenantId, ledgerId) {
+      return data.keys().hasAll(['ledgerId', 'tenantId', 'ownerUid', 'channelId', 'operation', 'uploadBucketUnits', 'generalPoolUnits', 'executedAt']) &&
+        data.keys().hasOnly(['ledgerId', 'tenantId', 'ownerUid', 'channelId', 'videoId', 'operation', 'uploadBucketUnits', 'generalPoolUnits', 'executedAt']) &&
+        data.ledgerId == ledgerId &&
+        isValidId(data.ledgerId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantId) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.channelId) &&
+        (!('videoId' in data) || isValidId(data.videoId)) &&
+        isValidOperation(data.operation) &&
+        data.uploadBucketUnits is int &&
+        data.uploadBucketUnits >= 0 &&
+        data.uploadBucketUnits <= 1000000 &&
+        data.generalPoolUnits is int &&
+        data.generalPoolUnits >= 0 &&
+        data.generalPoolUnits <= 1000000 &&
+        (data.uploadBucketUnits > 0 || data.generalPoolUnits > 0) &&
+        data.executedAt is timestamp;
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isVerified() && isValidId(tenantId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(tenantId) &&
+        isValidTenant(incoming(), tenantId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().auditApproved == false &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(tenantId) &&
+        isValidTenant(incoming(), tenantId) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['companyName'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['auditApproved']))
+        );
+      allow delete: if isVerified() &&
+        isValidId(tenantId) &&
+        (isAdmin() || (existing().ownerUid == request.auth.uid && existing().auditApproved == false));
+
+      match /oauthVault/{vaultId} {
+        allow get: if isVerified() && isValidId(tenantId) && isValidId(vaultId) && (isAdmin() || isTenantOwner(tenantId));
+        allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+        allow create: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(vaultId) &&
+          isValidOAuthVaultEntry(incoming(), tenantId, vaultId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isTenantOwner(tenantId);
+        allow update: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(vaultId) &&
+          isValidOAuthVaultEntry(incoming(), tenantId, vaultId) &&
+          incoming().vaultId == existing().vaultId &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().channelId == existing().channelId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['encryptedRefreshToken', 'scopes', 'updatedAt']) &&
+          isTenantOwner(tenantId);
+        allow delete: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(vaultId) &&
+          isTenantOwner(tenantId);
+      }
+
+      match /contentAssets/{assetId} {
+        allow get: if isVerified() && isValidId(tenantId) && isValidId(assetId) && (isAdmin() || isTenantOwner(tenantId));
+        allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+        allow create: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(assetId) &&
+          isValidContentAsset(incoming(), tenantId, assetId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isTenantOwner(tenantId);
+        allow update: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(assetId) &&
+          isValidContentAsset(incoming(), tenantId, assetId) &&
+          incoming().assetId == existing().assetId &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().channelId == existing().channelId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().size() > 0 &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['matchPolicy']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['assetType', 'matchPolicy'])
+          ) &&
+          isTenantOwner(tenantId);
+        allow delete: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(assetId) &&
+          (isAdmin() || isTenantOwner(tenantId));
+      }
+
+      match /quotaAuditLedger/{ledgerId} {
+        allow get: if isVerified() && isValidId(tenantId) && isValidId(ledgerId) && (isAdmin() || isTenantOwner(tenantId));
+        allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+        allow create: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(ledgerId) &&
+          isValidQuotaLedgerEntry(incoming(), tenantId, ledgerId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().executedAt == request.time &&
+          isTenantOwner(tenantId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

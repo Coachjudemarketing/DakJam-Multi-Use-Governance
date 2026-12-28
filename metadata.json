@@ -1,0 +1,6 @@
+{
+  "name": "Dakjam",
+  "description": "Multi-tenant YouTube Content ID asset governance, encrypted OAuth channel vault, and split-bucket API quota audit ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
